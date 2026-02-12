@@ -1,0 +1,81 @@
+services:
+  stock-bot:
+    container_name: shiinoki_2026
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    # Resource limits (1/4 of host resources)
+    # Host: 32 CPU cores, 1TB RAM
+    deploy:
+      resources:
+        limits:
+          cpus: '8.0'        # 1/4 of 32 cores
+          memory: 256G       # 1/4 of 1TB RAM
+          pids: 100          # Process limit (fork bomb prevention)
+        reservations:
+          cpus: '2.0'        # Minimum guaranteed
+          memory: 16G        # Minimum guaranteed
+
+    # Memory swap limit (same as memory to prevent swap usage affecting others)
+    mem_swappiness: 0
+    mem_limit: 256G
+
+    # GPU settings (COMMENTED OUT - uncomment and configure if needed)
+    # IMPORTANT: Only use ONE GPU at a time, never all 4!
+    # Available GPUs: 0, 1, 2, 3 (NVIDIA RTX PRO 6000 Ada)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           device_ids: ['0']  # Use only GPU 0 (change to 1, 2, or 3 if needed)
+    #           capabilities: [gpu]
+
+    # No automatic restart (test/development mode)
+    restart: "no"
+
+    # Volumes (only within home directory)
+    volumes:
+      - ./:/app                    # Project root mounted to container
+      - /app/.venv                 # Prevent host .venv from overwriting container venv
+
+    # Environment variables from .env file
+    env_file:
+      - .env
+
+    # Additional environment variables (not passed through Pydantic)
+    environment:
+      - OPENBLAS_NUM_THREADS=4
+      - OMP_NUM_THREADS=4
+      - MKL_NUM_THREADS=4
+
+    # Port mapping (OPTIONAL - Discord bot uses WebSocket outbound only)
+    # If you need to expose a port, use range 49152-65535
+    # ports:
+    #   - "50000:8000"  # Example: expose container port 8000 to host port 50000
+
+    # Logging configuration (prevent disk bloat)
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    # Custom bridge network (isolated from other containers)
+    networks:
+      - stock-bot-net
+
+    # Health check
+    healthcheck:
+      test: ["CMD", "pgrep", "-f", "python"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+# Custom bridge network (does not interfere with existing networks)
+networks:
+  stock-bot-net:
+    driver: bridge
+    name: shiinoki-2026-net

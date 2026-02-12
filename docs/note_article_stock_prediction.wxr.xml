@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  note インポート用 テスト記事 (WXR形式)
+  株価予測アプリケーション開発の実践記録 — 有料記事用
+  インポート後、note の編集画面で「有料記事に設定」「試し読みライン」を設定してください。
+-->
+<rss version="2.0"
+  xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+  <title>株価予測システム開発ノート</title>
+  <link>https://note.com/</link>
+  <description>低位株×テクニカル×機械学習で構築した株価予測アプリの設計と成果</description>
+  <pubDate>Wed, 12 Feb 2026 09:00:00 +0000</pubDate>
+  <language>ja</language>
+  <wp:wxr_version>1.2</wp:wxr_version>
+  <wp:base_site_url>https://note.com</wp:base_site_url>
+  <wp:base_blog_url>https://note.com</wp:base_blog_url>
+  <generator>https://note.com</generator>
+
+  <item>
+    <title>【実録】東証全銘柄を毎朝5秒でスクリーニング。テクニカル＋機械学習で「買い候補」をDiscordに届けるまで（132倍高速化＆バックテスト勝率77.5％の裏側）</title>
+    <link>https://note.com/n/n1234567890ab</link>
+    <pubDate>Wed, 12 Feb 2026 09:00:00 +0000</pubDate>
+    <dc:creator><![CDATA[shiinoki]]></dc:creator>
+    <guid isPermaLink="false">https://note.com/n/n1234567890ab</guid>
+    <description></description>
+    <excerpt:encoded><![CDATA[朝8:30にDiscordへ「今日の買い候補」が届く株価予測Botを、テクニカル分析・ファンダメンタルフィルタ・LightGBMの3層で構築しました。初回11分かかっていた処理を132倍高速化し、バックテストではML戦略で勝率77.5％・シャープレシオ1.19を記録。設計からバックテスト結果まで、再現できる形でまとめました。]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>「毎朝、起きたらすでにDiscordに『今日の買い候補』が届いている」—— そんな環境を、東証の株価データとテクニカル分析、そして機械学習（LightGBM）で自作しました。最初は1回のスクリーニングに11分以上かかっていましたが、<strong>132倍の高速化</strong>で、今では朝の実行が<strong>約5秒</strong>で終わります。さらにバックテストでは、機械学習による「Top-5銘柄」戦略で<strong>勝率77.5％・シャープレシオ1.19</strong>という結果が出ています（ランダム選択は勝率25％・SR -0.35）。</p>
+
+<p>本記事では、その<strong>設計・実装・検証の全工程</strong>を、購買意欲を誘う形ではなく「再現できる技術メモ」としてまとめます。Python、Docker、yfinance、SQLite、Discord Bot、APScheduler、そしてLightGBMとscikit-learnを使い、研究室サーバー上で動く株価予測アプリとして仕上げた記録です。</p>
+
+<h2>1. 何を実現したか — 数字で見る成果</h2>
+
+<ul>
+<li><strong>スクリーニング速度</strong>: 初回 11分31秒 → 2段階スクリーニング＋キャッシュで <strong>5秒台</strong>（132倍高速化）</li>
+<li><strong>対象</strong>: 東証上場の低位株（株価50〜1,000円、出来高10万株以上）を自動フィルタし、テクニカル＋ファンダメンタルで候補を抽出</li>
+<li><strong>テクニカルスコア</strong>: 0〜100点の独自スコア（ゴールデンクロス・MACD・RSI反転・出来高急増・ボリンジャーブレイク・OBV・SMA25上抜け）で買い/売りシグナルを判定</li>
+<li><strong>機械学習</strong>: 25特徴量（テクニカル13＋ファンダメンタル10＋低位株固有2）をLightGBMで学習し、10日後リターンを予測。TimeSeriesSplitによるウォークフォワード検証でルックアヘッドバイアスを防止</li>
+<li><strong>バックテスト</strong>: ML Top-5戦略で勝率77.5％、累計リターン+794％（期間・サンプル数の制約あり。過大解釈は禁物）</li>
+<li><strong>運用</strong>: 平日 3:00 にデータ更新、8:30 に分析＋Discordへ結果配信。Botコマンド <code>/analyze</code>, <code>/screen</code>, <code>/ml</code> で手動実行も可能</li>
+</ul>
+
+<h2>2. システムアーキテクチャ — レイヤー構成</h2>
+
+<p>エントリポイント（main.py）から、Bot層 → Jobs層（スケジューラー）→ Core層（スクリーニングエンジン）→ Analysis層（テクニカル・ML・ファンダメンタル）→ Data層（yfinance、SQLite、JPX銘柄リスト）まで、責務を分離した構成にしています。約20モジュール・2,300行超のPythonで、Dockerコンテナ内で常駐させています。</p>
+
+<h2>3. テクニカル分析とスコアリングの中身</h2>
+
+<p>移動平均（SMA 5/25/75、EMA 12/26）、MACD(12,26,9)、RSI(14)、ボリンジャーバンド(20,±2σ)、出来高・OBVを自前実装し、次の7種のシグナルをスコア化しました。</p>
+
+<ul>
+<li>ゴールデンクロス: +20点</li>
+<li>MACDクロス: +15点</li>
+<li>RSI反転（売られ過ぎから回復）: +15点</li>
+<li>出来高急増（25日平均の3倍以上）: +25点</li>
+<li>ボリンジャーブレイク: +10点</li>
+<li>OBV上昇: +10点</li>
+<li>SMA25上抜け: +5点</li>
+</ul>
+
+<p>75点以上を「強い買い」、60点以上を「買い検討」、25点以下を「売り」として、Discordの投稿文やバックテストのエントリー条件に使っています。</p>
+
+<h2>4. ファンダメンタルと機械学習（Phase 2）</h2>
+
+<p>Phase 1では「テクニカルだけでは予測力が乏しい」という結論だったため、Phase 2でファンダメンタルデータ（yfinanceからPER・PBR・ROE・ROA・D/E・売上成長率など23指標）を取得し、4段階フィルタ（安全性→バリュー→成長性→時価総額）とファンダメンタルスコア（0〜100点）を導入。その上で、<strong>25特徴量</strong>を組み合わせたLightGBMモデルを構築しました。</p>
+
+<p>学習ではTimeSeriesSplitで時系列を崩さずに交差検証し、MAE・方向的中率・相関・スプレッドを記録。特徴量重要度では、テクニカル（sma25_sma75_ratio、volatility_20d等）に加え、PBR・ROE・売上成長率・利益率・D/Eなどのファンダメンタルが上位に来ており、テクニカル単体の限界を補う設計になっています。</p>
+
+<h2>5. バックテストと注意点</h2>
+
+<p>バックテストエンジンでは、スクリーニング結果を「買いシグナル日」にエントリーし、一定保有日数またはストップ/利確で決済するルールを実装。ML Top-5戦略（予測リターン上位5銘柄）では、取引数40・勝率77.5％・シャープレシオ1.19・プロフィットファクター11.43という結果が出ました。一方で、テスト期間が短いこと・ファンダメンタルの時系列扱い・同一銘柄の繰り返しエントリーなど、過大評価のリスクがあることも明記し、データ拡張・Purged CV・銘柄分散などの改善案をドキュメントに残しています。</p>
+
+<h2>6. 運用フローとDiscord Bot</h2>
+
+<p>Stage 1（3:00）でJPX銘柄リストの取得・キャッシュ、株価・出来高フィルタ、OHLCVの差分更新を実行。Stage 2（8:30）でキャッシュ済みデータを使ってテクニカル分析とML予測を実行し、結果をDiscordに投稿します。Botでは <code>/analyze 銘柄コード</code>、<code>/screen</code>、<code>/ml</code>、<code>/universe</code> を用意し、2000文字制限に合わせた分割投稿にも対応しています。</p>
+
+<h2>7. 今後の予定（Phase 3以降）</h2>
+
+<p>ファンダメンタルの時系列化、6ヶ月〜1年分のデータでの再検証、モデルの定期再学習、同一銘柄の連続エントリー制限、Webダッシュボードやセンチメント分析の検討など、改善ロードマップを開発レポートとして残しています。</p>
+
+<p>—— 以上が、株価予測アプリケーションの設計から運用・検証までの実践記録です。有料記事として、さらに「コードの抜粋」「設定ファイルの例」「バックテストの再現手順」などを追加した続編も想定しています。ご購読ありがとうございます。</p>]]></content:encoded>
+    <wp:post_id>1</wp:post_id>
+    <wp:post_date><![CDATA[2026-02-12 09:00:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2026-02-12 09:00:00]]></wp:post_date_gmt>
+    <wp:comment_status>open</wp:comment_status>
+    <wp:ping_status>open</wp:ping_status>
+    <wp:post_name><![CDATA[stock-prediction-app-note-test]]></wp:post_name>
+    <wp:status>draft</wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type>post</wp:post_type>
+    <wp:post_password></wp:post_password>
+    <wp:is_sticky>0</wp:is_sticky>
+    <category domain="category" nicename="tech"><![CDATA[テクノロジー]]></category>
+    <category domain="post_tag" nicename="stock"><![CDATA[株価予測]]></category>
+    <category domain="post_tag" nicename="python"><![CDATA[Python]]></category>
+    <category domain="post_tag" nicename="ml"><![CDATA[機械学習]]></category>
+  </item>
+</channel>
+</rss>

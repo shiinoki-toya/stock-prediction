@@ -1,0 +1,3 @@
+code,name,market,price,volume,score,signal,reasons,RSI,MACD,MACD_signal,MACD_hist,SMA5,SMA25,SMA75,volume_ratio,OBV_trend,BB_upper,BB_middle,BB_lower
+6758.T,ソニーグループ,,0,45791100,65.79,🔵 買い検討,MACDクロス; RSI反転（売られ過ぎから回復）; 出来高増加（2.1倍）; OBV上昇トレンド; SMA25下抜け,,,,,,,,2.0988835985927228,,,,
+7203.T,トヨタ自動車,,0,42812900,47.37,⚪ 中立,OBV上昇トレンド; SMA25上抜け,,,,,,,,1.7595540890812453,,,,
